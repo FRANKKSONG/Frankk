@@ -303,9 +303,9 @@ component Scroller inherits Rectangle {
             height: root.bar-h;
             border-radius: self.width / 2;
             background: Look.text.with-alpha(self.wide ? 0.42 : 0.3);
-            opacity: root.moving || self.wide ? 1 : 0;
-            animate opacity { duration: 260ms; easing: ease-out; }
-            animate x, width, background { duration: 120ms; }
+            // (At once, not animated: on Windows a Slint animation could stop after its first frame, and leave the bar
+            // half-faded on the screen.)
+            visible: root.moving || self.wide;
         }
     }
 }

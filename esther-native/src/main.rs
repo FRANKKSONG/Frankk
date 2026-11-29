@@ -910,6 +910,11 @@ fn glide(app: &App, i: usize, to: Rect, ms: f32) {
 }
 /// One step of every animation (every 8 ms).
 fn anim_tick(app: &App) {
+    // Slint's own animations (a hover colour, say): kept drawing until they're done. On Windows they could stop after
+    // their first frame.
+    for w in &app.cards {
+        if w.ui.window().has_active_animations() { w.ui.window().request_redraw(); }
+    }
     let now = Instant::now();
     let anims = std::mem::take(&mut *app.anims.borrow_mut());
     let mut keep = vec![];
