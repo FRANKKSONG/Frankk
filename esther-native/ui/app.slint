@@ -91,6 +91,8 @@ export global Settings {
 
 // Everything a card shows and can do. Each window has its own copy; the program keeps them all in step.
 export global Esther {
+    // A count the program moves on every 0.4 s (for the scroll bars' fading: see Scroller).
+    in property <int> clock;
     // Tasks
     in property <[ListTab]> tabs;
     in property <string> tab: "all";
@@ -267,20 +269,14 @@ component Shape inherits Path {
 component Scroller inherits Rectangle {
     in property <length> content-height;
     property <length> vy: fl.content-y;
-    property <bool> moving;
+    // Shown while it scrolls, and for 0.8–1.2 s after it last moved (counted on the program's clock, which always
+    // runs: Slint's own timers and animation clock stood still on Windows here, and it never went away).
+    property <int> moved-at: -10;
+    property <bool> moving: Esther.clock - root.moved-at <= 2;
     property <length> span: max(1px, root.content-height - root.height);
     property <length> bar-h: max(32px, (root.height - 8px) * min(1, root.height / max(1px, root.content-height)));
     property <length> start-y;
-    // (Counted, not timed by the animation clock, which stands still while nothing is drawn: so it always goes.)
-    property <int> moves;
-    property <int> moves-seen;
-    changed vy => { root.moving = true; root.moves += 1; }
-    // (Gone about a second after it last moved: the first tick that finds it hasn't moved since the one before.)
-    Timer {
-        interval: 600ms;
-        running: root.moving;
-        triggered => { if root.moves == root.moves-seen { root.moving = false; } root.moves-seen = root.moves; }
-    }
+    changed vy => { root.moved-at = Esther.clock; }
     fl := Flickable {
         width: 100%;
         height: 100%;

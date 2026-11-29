@@ -2019,7 +2019,7 @@ fn smoke_steps() -> Vec<Step> {
         x.marks.borrow_mut().insert("bar on the screen", (0, b.map(|b| b.1).unwrap_or(0.0) as i32, 0, 0));
         x.shot("scroll-bar.png");
     });
-    step!(2500, |x| { if x.real.get() { x.note("real_bar_after_a_moment", bar_on_screen(x).map(|b| b.0)); } });
+    step!(2500, |x| { if x.real.get() { x.note("real_bar_after_a_moment", bar_on_screen(x).map(|b| b.0)); x.shot("scroll-bar-after.png"); } });
     step!(50, |x| {
         if !x.real.get() { return; }
         let y = x.marks.borrow()["bar on the screen"].1 as f32;
@@ -2028,6 +2028,7 @@ fn smoke_steps() -> Vec<Step> {
     step!(450, |x| {
         if !x.real.get() { return; }
         x.note("real_bar_under_the_mouse", bar_on_screen(x).map(|b| b.0));
+        x.shot("scroll-bar-hover.png");
         win_input::down();
     });
     for j in 1..=4 {
@@ -2153,8 +2154,8 @@ fn differs(a: &image::RgbaImage, b: &image::RgbaImage, k: f32, top: f32, bottom:
 }
 
 /// The look test: the cards at the display scale given (`SLINT_SCALE_FACTOR`, e.g. 2.5 as on a 4K screen), their
-/// edges and corners, and the Tasks list's scroll bar: scrolling shows it, it shows under the mouse, and dragging it
-/// scrolls. The mouse and wheel are given to the card directly, so the screen's size doesn't matter.
+/// edges and corners, and the Tasks list's scroll bar: scrolling shows it, it fades away, it shows under the mouse,
+/// and dragging it scrolls. The mouse and wheel are given to the card directly, so the screen's size doesn't matter.
 fn look_steps() -> Vec<Step> {
     use slint::platform::{PointerEventButton, WindowEvent};
     use slint::LogicalPosition;
@@ -2188,9 +2189,13 @@ fn look_steps() -> Vec<Step> {
         x.marks.borrow_mut().insert("bar", (0, mid as i32, 0, 0));
         let _ = img.save(x.dir.join("look-scrolling.png"));
     });
-    // (Its fading away is tried with the real wheel on Windows, in the main test: given to the card directly like
-    // this, the card's timers don't run.)
+    // (A moment later: drawn on the screen once first, as a screen would, so the fade has run.)
+    step!(1500, |x| x.w("tasks").ui.window().request_redraw());
     step!(300, |x| {
+        if let Some(img) = drawn(x.w("tasks")) {
+            x.note("bar_after_a_moment", scroll_bar(&img, x.k(), LIST_TOP).0);
+            let _ = img.save(x.dir.join("look-idle.png"));
+        }
         let y = x.marks.borrow()["bar"].1 as f32;
         send(x, WindowEvent::PointerMoved { position: LogicalPosition::new(bar_x(x), y) });
     });
@@ -2439,6 +2444,20 @@ fn main() {
         let wk = Rc::downgrade(&app);
         ticker.start(slint::TimerMode::Repeated, StdDuration::from_millis(8), move || {
             if let Some(a) = wk.upgrade() { track_tick(&a); anim_tick(&a); }
+        });
+    }
+
+    // The clock the scroll bars fade by (see Scroller in app.slint): on the cards that scroll.
+    let clock = slint::Timer::default();
+    {
+        let wk = Rc::downgrade(&app);
+        let n = Cell::new(0);
+        clock.start(slint::TimerMode::Repeated, StdDuration::from_millis(400), move || {
+            let Some(a) = wk.upgrade() else { return };
+            n.set(n.get() + 1);
+            for w in a.cards.iter().filter(|w| matches!(w.kind, "tasks" | "week" | "settings")) {
+                w.ui.global::<Esther>().set_clock(n.get());
+            }
         });
     }
 

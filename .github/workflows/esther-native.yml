@@ -168,6 +168,7 @@ jobs:
             want(m.bar_before <= 12, 'the scroll bar showed before scrolling (' + m.bar_before + ')');
             want(m.bar_while_scrolling >= 25, 'scrolling did not show the scroll bar (' + m.bar_while_scrolling + ')');
             want(m.list_scrolled_pct >= 2, 'the wheel did not scroll the list (' + m.list_scrolled_pct + '% changed)');
+            want(m.bar_after_a_moment <= 12, 'the scroll bar did not fade away after scrolling (' + m.bar_after_a_moment + ')');
             want(m.bar_under_the_mouse >= 25, 'the mouse on the scroll bar did not show it (' + m.bar_under_the_mouse + ')');
             want(m.bar_dragged_pct >= 2, 'dragging the scroll bar did not scroll the list (' + m.bar_dragged_pct + '% changed)');
             console.log(fail.length ? 'FAIL:\n  ' + fail.join('\n  ') : 'PASS at 250%');
