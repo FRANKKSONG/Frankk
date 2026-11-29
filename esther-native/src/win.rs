@@ -230,6 +230,14 @@ mod imp {
         i.Anonymous.mi.dwFlags = if down { MOUSEEVENTF_LEFTDOWN } else { MOUSEEVENTF_LEFTUP };
         send(&[i]);
     }
+    /// Turn the mouse wheel where the mouse is: `notches` towards you (down the page), or away when negative.
+    pub fn wheel(notches: i32) {
+        let mut i: INPUT = unsafe { std::mem::zeroed() };
+        i.r#type = INPUT_MOUSE;
+        i.Anonymous.mi.mouseData = (-120 * notches) as u32;
+        i.Anonymous.mi.dwFlags = MOUSEEVENTF_WHEEL;
+        send(&[i]);
+    }
     /// A right-click where the mouse is.
     pub fn right_click() {
         let mut v: [INPUT; 2] = unsafe { std::mem::zeroed() };

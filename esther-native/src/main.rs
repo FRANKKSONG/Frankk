@@ -1154,7 +1154,7 @@ fn wire(app: &Rc<App>, i: usize) {
                 let lists = &st.store.data.lists;
                 let list_id = if st.tab != "all" && lists.iter().any(|l| l.id == st.tab) { st.tab.clone() } else { lists[st.add_list % lists.len()].id.clone() };
                 let date = st.add_date.take().or(st.day).map(iso);
-                st.store.data.tasks.insert(0, Task { id: new_id("t"), list_id, title: text, done: false, date, subtasks: vec![], done_at: None });
+                st.store.data.tasks.insert(0, Task { id: new_id("t"), list_id, title: text, done: false, date, subtasks: vec![], done_at: None, extra: Default::default() });
             });
         }
     });
@@ -1192,7 +1192,7 @@ fn wire(app: &Rc<App>, i: usize) {
     // Subtasks.
     on!(on_sub_add, |a, id, text| {
         let text = text.trim().to_string();
-        if !text.is_empty() { change_task(a, &id, |t| t.subtasks.push(Subtask { id: new_id("s"), text, done: false })); }
+        if !text.is_empty() { change_task(a, &id, |t| t.subtasks.push(Subtask { id: new_id("s"), text, done: false, extra: Default::default() })); }
     });
     on!(on_sub_toggle, |a, id, sub| change_task(a, &id, |t| { if let Some(s) = t.subtasks.iter_mut().find(|s| s.id == sub.as_str()) { s.done = !s.done } }));
     on!(on_sub_rename, |a, id, sub, text| {
@@ -1209,7 +1209,7 @@ fn wire(app: &Rc<App>, i: usize) {
             let lists = &st.store.data.lists;
             let col = PIGMENTS.iter().find(|p| !lists.iter().any(|l| l.color.eq_ignore_ascii_case(p))).unwrap_or(&PIGMENTS[lists.len() % PIGMENTS.len()]);
             new = new_id("l");
-            st.store.data.lists.push(List { id: new.clone(), name: "New list".into(), color: col.to_string() });
+            st.store.data.lists.push(List { id: new.clone(), name: "New list".into(), color: col.to_string(), extra: Default::default() });
             st.tab = new.clone();
         });
         if !new.is_empty() { a.card("tasks").ui.global::<Esther>().set_renaming_list(new.into()); }
@@ -1990,6 +1990,84 @@ fn smoke_steps() -> Vec<Step> {
     step!(200, |x| { on_shell(&x.app, shell::Ev::Command(shell::CMD_STARTUP)); x.note("startup_on", shell::startup()); });
     step!(200, |x| { on_shell(&x.app, shell::Ev::Command(shell::CMD_STARTUP)); x.note("startup_off", !shell::startup()); });
 
+    // ---- The scroll bar, with the real wheel and mouse, as the screen shows it: the Tasks card made short enough
+    // that its list scrolls; one notch down shows the bar, a moment later it's gone, the mouse on it shows it again,
+    // and dragging it scrolls. ----
+    fn bar_on_screen(x: &Smoke) -> Option<(f32, f32)> {
+        let img = shell::capture()?;
+        let (l, t, w, h) = rect_of(x.w("tasks"));
+        let card = image::imageops::crop_imm(&img, l.max(0) as u32, t.max(0) as u32, w as u32, h as u32).to_image();
+        Some(scroll_bar(&card, x.k(), 190.0))
+    }
+    step!(400, |x| {
+        let r = rect_of(x.w("tasks"));
+        x.marks.borrow_mut().insert("tasks before the scroll bar", r);
+        set_rect(x.w("tasks"), (r.0, r.1, r.2, (330.0 * x.k()) as i32));
+        // (In front: the calendar overlaps its right side on the test machine's small screen.)
+        shell::raise(x.w("tasks").hwnd.get());
+    });
+    step!(500, |x| {
+        if !x.real.get() { return; }
+        x.note("real_bar_before", bar_on_screen(x).map(|b| b.0));
+        x.point("list", "tasks", x.at("tasks", x.size("tasks").0 / 2.0, 260.0));
+        win_input::wheel(1);
+    });
+    step!(450, |x| {
+        if !x.real.get() { return; }
+        let b = bar_on_screen(x);
+        x.note("real_bar_while_scrolling", b.map(|b| b.0));
+        x.marks.borrow_mut().insert("bar on the screen", (0, b.map(|b| b.1).unwrap_or(0.0) as i32, 0, 0));
+        x.shot("scroll-bar.png");
+    });
+    step!(2500, |x| { if x.real.get() { x.note("real_bar_after_a_moment", bar_on_screen(x).map(|b| b.0)); } });
+    step!(50, |x| {
+        if !x.real.get() { return; }
+        let y = x.marks.borrow()["bar on the screen"].1 as f32;
+        x.point("scroll bar", "tasks", x.at("tasks", x.size("tasks").0 - 18.5, y));
+    });
+    step!(450, |x| {
+        if !x.real.get() { return; }
+        x.note("real_bar_under_the_mouse", bar_on_screen(x).map(|b| b.0));
+        win_input::down();
+    });
+    for j in 1..=4 {
+        step!(40, |x| {
+            if !x.real.get() { return; }
+            let y = x.marks.borrow()["bar on the screen"].1 as f32;
+            let p = x.at("tasks", x.size("tasks").0 - 18.5, y - 10.0 * j as f32);
+            win_input::to(p.0, p.1);
+        });
+    }
+    step!(300, |x| {
+        if !x.real.get() { return; }
+        win_input::up();
+        let before = x.marks.borrow()["bar on the screen"].1 as f32;
+        x.note("real_bar_moved_by_drag", bar_on_screen(x).map(|b| (b.1 - before).round()));
+    });
+    step!(300, |x| { let r = x.marks.borrow()["tasks before the scroll bar"]; set_rect(x.w("tasks"), r); });
+
+    // ---- Both apps saving at once: the Esther app adds a task (with a field this program doesn't know) and, in the
+    // same moment, before this program has noticed, a task is ticked here. Both must be in the file. ----
+    step!(300, |x| {
+        let path = x.app.state.borrow().store.path.clone();
+        let mut f = x.file();
+        let list = f["lists"][0]["id"].clone();
+        if let Some(t) = f["tasks"].as_array_mut() {
+            t.insert(0, serde_json::json!({ "id": "t-from-esther", "listId": list, "title": "Added in Esther at the same moment", "done": false, "subtasks": [], "notes": "kept" }));
+        }
+        let _ = std::fs::write(&path, serde_json::to_string_pretty(&f).unwrap_or_default());
+        let id = x.app.state.borrow().store.data.tasks.iter().find(|t| !t.done).map(|t| t.id.clone()).unwrap_or_default();
+        x.note("merge_ticked_id", id.clone());
+        change_task(&x.app, &id, |t| t.done = true);
+    });
+    step!(100, |x| {
+        let f = x.file();
+        let tasks = f["tasks"].as_array().cloned().unwrap_or_default();
+        let id = x.notes.borrow().get("merge_ticked_id").cloned().unwrap_or_default();
+        x.note("merge_kept_theirs", tasks.iter().any(|t| t["id"] == "t-from-esther" && t["notes"] == "kept"));
+        x.note("merge_kept_ours", tasks.iter().any(|t| t["id"] == id && t["done"] == true));
+    });
+
     // ---- How long a card takes to draw (the Tasks card, whole), and the whole screen as it is ----
     step!(500, |x| {
         let t0 = Instant::now();
@@ -2006,13 +2084,155 @@ fn smoke_steps() -> Vec<Step> {
     s
 }
 
+/// A card's picture, as Esther draws it (physical px).
+fn drawn(w: &Win) -> Option<image::RgbaImage> {
+    let buf = w.ui.window().take_snapshot().ok()?;
+    image::RgbaImage::from_raw(buf.width(), buf.height(), buf.as_bytes().to_vec())
+}
+fn luma(p: &image::Rgba<u8>) -> f32 {
+    0.299 * p[0] as f32 + 0.587 * p[1] as f32 + 0.114 * p[2] as f32
+}
+
+/// Where a card's edge is drawn: on each side (left, right, top, bottom), how far in (px) the brightest line is
+/// along nine lines across the middle of that side, the middle value. The edge belongs on the outermost pixel or
+/// two (`k` px wide at a display scale of `k`); a band between it and the card's outline puts it further in.
+fn edge_depths(img: &image::RgbaImage, k: f32) -> [u32; 4] {
+    let (w, h) = (img.width(), img.height());
+    let reach = ((10.0 * k) as u32).min(w / 2).min(h / 2).max(1);
+    let side = |s: usize| {
+        let mut d: Vec<u32> = (0..9)
+            .map(|i| {
+                let along = |n: u32| (n as f32 * (0.35 + 0.3 * i as f32 / 8.0)) as u32;
+                (0..reach)
+                    .max_by(|&a, &b| {
+                        let at = |dd: u32| match s {
+                            0 => img.get_pixel(dd, along(h)),
+                            1 => img.get_pixel(w - 1 - dd, along(h)),
+                            2 => img.get_pixel(along(w), dd),
+                            _ => img.get_pixel(along(w), h - 1 - dd),
+                        };
+                        luma(at(a)).partial_cmp(&luma(at(b))).unwrap().then(b.cmp(&a))
+                    })
+                    .unwrap_or(0)
+            })
+            .collect();
+        d.sort();
+        d[4]
+    };
+    [side(0), side(1), side(2), side(3)]
+}
+
+/// The Tasks card's scroll bar: how much brighter than the panel its strip is at its brightest, over the list
+/// (`top` to near the bottom, unscaled px), and where along it the bar is (its middle, unscaled px from the top). The
+/// bar floats just inside the list, whose right edge is the card's padding (14 px) in from the card's.
+fn scroll_bar(img: &image::RgbaImage, k: f32, top: f32) -> (f32, f32) {
+    let (w, h) = (img.width() as f32 / k, img.height() as f32 / k);
+    let px = |x: f32, y: u32| luma(img.get_pixel(((x * k) as u32).min(img.width() - 1), y));
+    let (mut best, mut ys) = (0.0f32, vec![]);
+    for y in (top * k) as u32..((h - 24.0) * k) as u32 {
+        let bar = [20.5, 19.5, 18.5, 17.5, 16.5].iter().map(|d| px(w - d, y)).fold(0.0, f32::max);
+        let lift = bar - px(w - 15.0, y);
+        if lift > 15.0 { ys.push(y); }
+        best = best.max(lift);
+    }
+    let mid = if ys.is_empty() { 0.0 } else { (ys[0] + ys[ys.len() - 1]) as f32 / 2.0 / k };
+    (best.round(), mid)
+}
+/// How much two pictures of the same card differ inside a band (unscaled px from the top), as a share of its pixels.
+fn differs(a: &image::RgbaImage, b: &image::RgbaImage, k: f32, top: f32, bottom: f32) -> f32 {
+    let (y0, y1) = ((top * k) as u32, ((bottom * k) as u32).min(a.height()).min(b.height()));
+    let w = a.width().min(b.width());
+    let (mut n, mut d) = (0u32, 0u32);
+    for y in y0..y1 {
+        for x in 0..w {
+            n += 1;
+            if (luma(a.get_pixel(x, y)) - luma(b.get_pixel(x, y))).abs() > 24.0 { d += 1; }
+        }
+    }
+    (d as f32 / n.max(1) as f32 * 1000.0).round() / 10.0
+}
+
+/// The look test: the cards at the display scale given (`SLINT_SCALE_FACTOR`, e.g. 2.5 as on a 4K screen), their
+/// edges and corners, and the Tasks list's scroll bar: scrolling shows it, it shows under the mouse, and dragging it
+/// scrolls. The mouse and wheel are given to the card directly, so the screen's size doesn't matter.
+fn look_steps() -> Vec<Step> {
+    use slint::platform::{PointerEventButton, WindowEvent};
+    use slint::LogicalPosition;
+    let mut s: Vec<Step> = vec![];
+    macro_rules! step {
+        ($ms:expr, |$x:ident| $body:expr) => { s.push(($ms, Box::new(move |$x: &Smoke| { $body; }))) };
+    }
+    const LIST_TOP: f32 = 190.0;
+    fn send(x: &Smoke, e: WindowEvent) { x.w("tasks").ui.window().dispatch_event(e); }
+    let bar_x = |x: &Smoke| x.size("tasks").0 - 18.5;
+
+    // Settle; then the Tasks card short enough that its list scrolls.
+    step!(1500, |x| {
+        let (l, t, w, _) = rect_of(x.w("tasks"));
+        set_rect(x.w("tasks"), (l, t, w, (330.0 * x.k()) as i32));
+    });
+    step!(600, |x| {
+        if let Some(img) = drawn(x.w("tasks")) {
+            x.note("bar_before", scroll_bar(&img, x.k(), LIST_TOP).0);
+            let _ = img.save(x.dir.join("look-before.png"));
+        }
+        let (w, h) = x.size("tasks");
+        send(x, WindowEvent::PointerMoved { position: LogicalPosition::new(w / 2.0, (LIST_TOP + h) / 2.0) });
+        send(x, WindowEvent::PointerScrolled { position: LogicalPosition::new(w / 2.0, (LIST_TOP + h) / 2.0), delta_x: 0.0, delta_y: -90.0 });
+    });
+    step!(400, |x| {
+        let (Some(img), Ok(before)) = (drawn(x.w("tasks")), image::open(x.dir.join("look-before.png"))) else { return };
+        let (lift, mid) = scroll_bar(&img, x.k(), LIST_TOP);
+        x.note("bar_while_scrolling", lift);
+        x.note("list_scrolled_pct", differs(&before.to_rgba8(), &img, x.k(), LIST_TOP, x.size("tasks").1 - 10.0));
+        x.marks.borrow_mut().insert("bar", (0, mid as i32, 0, 0));
+        let _ = img.save(x.dir.join("look-scrolling.png"));
+    });
+    // (Its fading away is tried with the real wheel on Windows, in the main test: given to the card directly like
+    // this, the card's timers don't run.)
+    step!(300, |x| {
+        let y = x.marks.borrow()["bar"].1 as f32;
+        send(x, WindowEvent::PointerMoved { position: LogicalPosition::new(bar_x(x), y) });
+    });
+    step!(400, |x| {
+        if let Some(img) = drawn(x.w("tasks")) {
+            x.note("bar_under_the_mouse", scroll_bar(&img, x.k(), LIST_TOP).0);
+            let _ = img.save(x.dir.join("look-hover.png"));
+        }
+        let y = x.marks.borrow()["bar"].1 as f32;
+        send(x, WindowEvent::PointerPressed { position: LogicalPosition::new(bar_x(x), y), button: PointerEventButton::Left });
+    });
+    // (Up: the wheel took it down the list.)
+    for j in 1..=4 {
+        step!(40, |x| {
+            let y = x.marks.borrow()["bar"].1 as f32;
+            send(x, WindowEvent::PointerMoved { position: LogicalPosition::new(bar_x(x), y - 12.0 * j as f32) });
+        });
+    }
+    step!(300, |x| {
+        let y = x.marks.borrow()["bar"].1 as f32;
+        send(x, WindowEvent::PointerReleased { position: LogicalPosition::new(bar_x(x), y - 48.0), button: PointerEventButton::Left });
+        let (Some(img), Ok(before)) = (drawn(x.w("tasks")), image::open(x.dir.join("look-scrolling.png"))) else { return };
+        x.note("bar_dragged_pct", differs(&before.to_rgba8(), &img, x.k(), LIST_TOP, x.size("tasks").1 - 10.0));
+        x.note("bar_moved_by_drag", (scroll_bar(&img, x.k(), LIST_TOP).1 - x.marks.borrow()["bar"].1 as f32).round());
+        let _ = img.save(x.dir.join("look-dragged.png"));
+    });
+    s
+}
+
 fn smoke_report(x: &Smoke) {
     let a = &x.app;
     let mut cards = serde_json::Map::new();
     for w in &a.cards {
         let file = format!("{}.png", if w.kind == "tasks" { "tasks-card" } else { w.kind });
-        let shot = w.ui.window().take_snapshot().ok().map(|buf| {
-            image::RgbaImage::from_raw(buf.width(), buf.height(), buf.as_bytes().to_vec()).map(|i| i.save(x.dir.join(&file)).is_ok()).unwrap_or(false)
+        // (Not a window that was never shown: Slint can't draw that one at a display scale other than 1.)
+        let img = if w.hwnd.get() != 0 { drawn(w) } else { None };
+        let shot = img.as_ref().map(|i| i.save(x.dir.join(&file)).is_ok());
+        let k = w.ui.window().scale_factor();
+        // (Where its edge is drawn, on each side, and whether that's on the outline: the outermost px or two.)
+        let edge = img.as_ref().filter(|_| w.kind != "bubble").map(|i| {
+            let d = edge_depths(i, k);
+            serde_json::json!({ "depth_px": d, "on_the_outline": d.iter().all(|&v| v as f32 <= k.ceil() + 1.0), "corner_alpha": i.get_pixel(0, 0)[3] })
         });
         #[cfg(windows)]
         let (corner, tool, owned) = if w.hwnd.get() > 0 { win::facts(w.hwnd.get()) } else { (0, false, false) };
@@ -2033,6 +2253,8 @@ fn smoke_report(x: &Smoke) {
                 let px = |dx: i32, dy: i32| { let (sx, sy) = ((x + dx).max(0) as u32, (y + dy).max(0) as u32); if sx < img.width() && sy < img.height() { let p = img.get_pixel(sx, sy).0; vec![p[0], p[1], p[2]] } else { vec![] } };
                 serde_json::json!({ "corner": px(1, 1), "inside": px(24, 24) })
             }),
+            "edge": edge,
+            "scale": k,
             "glass": if w.kind == "bubble" { "none (just the word)" } else if w.acrylic.get().is_empty() { "Esther's own" } else { w.acrylic.get() },
         }));
     }
@@ -2058,9 +2280,9 @@ fn smoke_report(x: &Smoke) {
 }
 
 /// Run the test machine's steps on a timer, then report and quit.
-fn smoke_run(dir: std::path::PathBuf, app: Rc<App>) -> slint::Timer {
+fn smoke_run(dir: std::path::PathBuf, app: Rc<App>, look: bool) -> slint::Timer {
     let x = Smoke { app, dir, real: Cell::new(false), notes: Default::default(), seen: Default::default(), marks: Default::default(), bg: Default::default() };
-    let steps = smoke_steps();
+    let steps = if look { look_steps() } else { smoke_steps() };
     let next = Cell::new(0usize);
     let wait_until = Cell::new(Instant::now());
     let start = Instant::now();
@@ -2068,7 +2290,7 @@ fn smoke_run(dir: std::path::PathBuf, app: Rc<App>) -> slint::Timer {
     t.start(slint::TimerMode::Repeated, StdDuration::from_millis(20), move || {
         let ready = x.app.cards.iter().all(|w| w.hwnd.get() != 0);
         if !ready && start.elapsed().as_secs() < 30 { return; } // wait for the windows
-        if next.get() == 0 { x.real.set(cfg!(windows) && x.app.cards.iter().filter(|w| w.kind != "settings").all(|w| w.hwnd.get() > 0)); }
+        if next.get() == 0 { x.real.set(!look && cfg!(windows) && x.app.cards.iter().filter(|w| w.kind != "settings").all(|w| w.hwnd.get() > 0)); }
         if Instant::now() < wait_until.get() { return; }
         let i = next.get();
         if i < steps.len() {
@@ -2091,6 +2313,7 @@ mod win_input {
     pub fn down() { crate::win::mouse(true) }
     pub fn up() { crate::win::mouse(false) }
     pub fn right_click() { crate::win::right_click() }
+    pub fn wheel(notches: i32) { crate::win::wheel(notches) }
     pub fn type_text(s: &str) { crate::win::clear_consoles(); crate::win::type_text(s) }
     pub fn enter() { crate::win::enter() }
     pub fn keys(vks: &[u16]) { crate::win::keys(vks) }
@@ -2103,6 +2326,7 @@ mod win_input {
     pub fn down() {}
     pub fn up() {}
     pub fn right_click() {}
+    pub fn wheel(_notches: i32) {}
     pub fn type_text(_s: &str) {}
     pub fn enter() {}
     pub fn keys(_vks: &[u16]) {}
@@ -2321,7 +2545,8 @@ fn main() {
     }
 
     // The test machine: use the cards with the real mouse and keyboard (Windows), picture them, measure, quit.
-    let _smoke = smoke.map(|dir| smoke_run(dir, app.clone()));
+    // (`--look` with it: the look test instead, see `look_steps`.)
+    let _smoke = smoke.map(|dir| smoke_run(dir, app.clone(), args.iter().any(|a| a == "--look")));
 
     slint::run_event_loop_until_quit().expect("run");
     save_places(&app);

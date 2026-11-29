@@ -98,7 +98,11 @@ loading a saved copy.
 Both read and write `%APPDATA%\Esther\tasks.json`. Esther 2.2 or later writes it; this program never creates it, so a
 first start here can't overwrite your tasks. Until the file exists, the Tasks card waits (and says so). Changes made in
 one show up in the other within a second or so. Running both shows two sets of cards, so close the Electron one (or
-turn its cards off in Settings → Cards) while you try this.
+turn its cards off in Settings → Cards) while you try this. If the Esther app changed the file since this program last read it, its changes are merged in before saving,
+never written over: lists, tasks and subtasks are matched by their ids, so a task added in one and another ticked in
+the other are both kept; where both changed the same thing, the change made here wins; and something deleted in one
+but changed in the other is kept. Anything in the file this program doesn't know (a field a later Esther adds) is
+kept as it is.
 
 ## Build and try
 - `cargo run` (Linux needs libxkbcommon-x11). `cargo build --release` for the small, fast build: `esther-native.exe` (on Windows it carries its version, shown in its Properties → Details; the download on the pre-release is named with it, e.g. `esther-native-0.3.0.exe`).
@@ -114,6 +118,11 @@ turn its cards off in Settings → Cards) while you try this.
   tries it: installs it, opens Esther twice (one Esther), has the installed copy find, download and check an update
   (and refuse a tampered one), uninstalls it, and checks a tasks file is exactly as it was. Then it puts the Setup, the
   program, the pictures and the figures on the "Esther native" pre-release.
+- `esther-native --smoke DIR --look`, with `SLINT_SCALE_FACTOR=2.5` (as on a 4K screen at 250%), is the look test:
+  it measures where each card's edge is drawn (it belongs on the card's outline, not a few pixels in) and tries the
+  Tasks list's scroll bar (scrolling shows it, the mouse on it shows it, dragging it scrolls). The Windows workflow
+  runs it after the main test, and the main test also tries the scroll bar with the real wheel and mouse (and that
+  it fades away) and both apps saving at once. `cargo test` tries the merging.
 - `SLINT_BACKEND=winit-femtovg` draws with the graphics card (OpenGL) instead of the processor, for comparison.
 
 ## Text
