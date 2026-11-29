@@ -136,7 +136,8 @@ jobs:
             if (m.real_input) {
               want(m.real_bar_before <= 12, 'the scroll bar showed before scrolling (' + m.real_bar_before + ')');
               want(m.real_bar_while_scrolling >= 25, 'a notch of the wheel did not show the scroll bar (' + m.real_bar_while_scrolling + ')');
-              want(m.real_bar_after_a_moment <= 12, 'the scroll bar did not fade away after scrolling (' + m.real_bar_after_a_moment + ')');
+              want(m.real_bar_after_a_moment <= 12, 'the scroll bar was still showing 6 s after scrolling (' + m.real_bar_after_a_moment + '; ' + JSON.stringify(m.scroll_clock) + ')');
+              note.push('the scroll bar went ' + m.real_bar_hidden_after_ms + ' ms after a notch of the wheel; the list moved ' + (m.scroll_clock || {}).moves + ' times');
               want(m.real_bar_under_the_mouse >= 25, 'the mouse on the scroll bar did not show it (' + m.real_bar_under_the_mouse + ')');
               want(m.real_bar_moved_by_drag <= -5, 'dragging the scroll bar up did not scroll (it moved ' + m.real_bar_moved_by_drag + ' px)');
             }

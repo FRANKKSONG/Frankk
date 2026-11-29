@@ -2027,16 +2027,22 @@ fn smoke_steps() -> Vec<Step> {
         x.marks.borrow_mut().insert("bar on the screen", (0, b.map(|b| b.1).unwrap_or(0.0) as i32, 0, 0));
         x.shot("scroll-bar.png");
     });
-    step!(2500, |x| {
-        if !x.real.get() { return; }
-        x.note("real_bar_after_a_moment", bar_on_screen(x).map(|b| b.0));
-        x.shot("scroll-bar-after.png");
-        // (Why, if it's still showing: the clock, when the list last moved on it, how often it moved, and whether
-        // Slint still has an animation running.)
-        let g = x.g("tasks");
-        let ui = &x.w("tasks").ui;
-        x.note("scroll_clock", serde_json::json!({ "clock": g.get_clock(), "scrolled_at": g.get_scrolled_at(), "moves": g.get_scroll_moves(), "animating": ui.window().has_active_animations() }));
-    });
+    // Then watch for it to go (the list may still be gliding at first: up to 6 s), and how long that took.
+    for j in 1..=24u32 {
+        step!(250, |x| {
+            if !x.real.get() || x.notes.borrow().contains_key("real_bar_hidden_after_ms") { return; }
+            let lift = bar_on_screen(x).map(|b| b.0);
+            x.note("real_bar_after_a_moment", lift);
+            if lift.is_some_and(|l| l <= 12.0) || j == 24 {
+                if lift.is_some_and(|l| l <= 12.0) { x.note("real_bar_hidden_after_ms", 450 + 250 * j); }
+                x.shot("scroll-bar-after.png");
+                // (Whether the list was still moving: the fade clock, when it last moved on it, how often it moved,
+                // and whether Slint still has an animation running.)
+                let g = x.g("tasks");
+                x.note("scroll_clock", serde_json::json!({ "clock": g.get_clock(), "scrolled_at": g.get_scrolled_at(), "moves": g.get_scroll_moves(), "animating": x.w("tasks").ui.window().has_active_animations() }));
+            }
+        });
+    }
     step!(50, |x| {
         if !x.real.get() { return; }
         let y = x.marks.borrow()["bar on the screen"].1 as f32;
