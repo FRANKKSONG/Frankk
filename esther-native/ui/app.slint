@@ -93,6 +93,9 @@ export global Settings {
 export global Esther {
     // A count the program moves on every 0.4 s (for the scroll bars' fading: see Scroller).
     in property <int> clock;
+    // (For the test machine: when a list last scrolled, on that clock, and how many times it has moved.)
+    in-out property <int> scrolled-at;
+    in-out property <int> scroll-moves;
     // Tasks
     in property <[ListTab]> tabs;
     in property <string> tab: "all";
@@ -276,7 +279,7 @@ component Scroller inherits Rectangle {
     property <length> span: max(1px, root.content-height - root.height);
     property <length> bar-h: max(32px, (root.height - 8px) * min(1, root.height / max(1px, root.content-height)));
     property <length> start-y;
-    changed vy => { root.moved-at = Esther.clock; }
+    changed vy => { root.moved-at = Esther.clock; Esther.scrolled-at = Esther.clock; Esther.scroll-moves += 1; }
     fl := Flickable {
         width: 100%;
         height: 100%;
