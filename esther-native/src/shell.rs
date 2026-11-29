@@ -383,6 +383,11 @@ mod imp {
             }
         }
     }
+    /// Have Windows ask the card to draw itself (Slint's own request for a new frame doesn't always lead to one for
+    /// these windows: a change made by a timer, not the mouse, could stay off the screen). Only what changed is drawn.
+    pub fn repaint(hwnd: isize) {
+        unsafe { InvalidateRect(hwnd as HWND, std::ptr::null(), 0); }
+    }
     /// Move and size in one step (so the far edge doesn't wobble while you resize from the near one).
     pub fn set_rect(hwnd: isize, x: i32, y: i32, w: i32, h: i32) {
         unsafe { SetWindowPos(hwnd as HWND, std::ptr::null_mut(), x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE); }
@@ -477,6 +482,7 @@ mod imp {
     pub fn set_alpha(_hwnd: isize, _alpha: u8) {}
     pub fn set_rect(_hwnd: isize, _x: i32, _y: i32, _w: i32, _h: i32) {}
     pub fn raise(_hwnd: isize) {}
+    pub fn repaint(_hwnd: isize) {}
     pub fn focus(_hwnd: isize) {}
     pub fn foreground() -> isize { 0 }
     pub fn tray_rect() -> Option<(i32, i32, i32, i32)> { None }

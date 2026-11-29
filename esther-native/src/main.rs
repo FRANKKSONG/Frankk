@@ -913,7 +913,10 @@ fn anim_tick(app: &App) {
     // Slint's own animations (a hover colour, say): kept drawing until they're done. On Windows they could stop after
     // their first frame.
     for w in &app.cards {
-        if w.ui.window().has_active_animations() { w.ui.window().request_redraw(); }
+        if w.ui.window().has_active_animations() {
+            w.ui.window().request_redraw();
+            if w.hwnd.get() > 0 { shell::repaint(w.hwnd.get()); }
+        }
     }
     let now = Instant::now();
     let anims = std::mem::take(&mut *app.anims.borrow_mut());
@@ -2471,6 +2474,8 @@ fn main() {
             n.set(n.get() + 1);
             for w in a.cards.iter().filter(|w| matches!(w.kind, "tasks" | "week" | "settings")) {
                 w.ui.global::<Esther>().set_clock(n.get());
+                // (So a scroll bar going away reaches the screen: see shell::repaint.)
+                if w.hwnd.get() > 0 && visible(w) { shell::repaint(w.hwnd.get()); }
             }
         });
     }
