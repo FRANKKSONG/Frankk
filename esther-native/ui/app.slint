@@ -396,9 +396,11 @@ component AddButton inherits Rectangle {
 }
 
 // Typing never looks like a text box: just the text, a caret, and a faint line under it while focused.
-// Enter saves (accepted); clicking away saves too (left); Esc cancels.
+// Enter saves (accepted); clicking away saves too (left); Esc cancels. With `wrap`, a long text goes on over more
+// lines and the field grows to show all of it.
 component Field inherits Rectangle {
     in property <string> placeholder;
+    in property <bool> wrap;
     in-out property <string> text <=> input.text;
     in property <length> font-size: 14px;
     in property <color> ink: Look.text;
@@ -407,7 +409,7 @@ component Field inherits Rectangle {
     callback left(string);
     public function grab-focus() { input.focus(); }
     public function select-all() { input.select-all(); }
-    height: 30px;
+    height: root.wrap ? max(30px, input.preferred-height + 10px) : 30px;
     if input.text == "": Text { x: 0; width: parent.width; text: root.placeholder; color: Look.faint; font-size: root.font-size; vertical-alignment: center; height: parent.height; overflow: elide; }
     input := TextInput {
         x: 0;
@@ -417,11 +419,17 @@ component Field inherits Rectangle {
         font-size: root.font-size;
         vertical-alignment: center;
         selection-background-color: Look.accent.with-alpha(0.35);
-        single-line: true;
+        single-line: !root.wrap;
+        wrap: root.wrap ? TextWrap.word-wrap : TextWrap.no-wrap;
         // (Done with it: Enter or Esc. The field may go away now, without losing the keyboard first.)
         accepted => { Esther.typing = false; root.accepted(self.text); }
         edited => { Esther.typing = self.text != ""; }
-        key-pressed(e) => { if e.text == Key.Escape { Esther.typing = false; root.cancelled(); return accept; } reject }
+        key-pressed(e) => {
+            if e.text == Key.Escape { Esther.typing = false; root.cancelled(); return accept; }
+            // (Wrapping, it's still one line of text: Enter saves it.)
+            if root.wrap && e.text == Key.Return { Esther.typing = false; root.accepted(self.text); return accept; }
+            reject
+        }
         changed has-focus => { if !self.has-focus { root.left(self.text); } Esther.typing = self.has-focus && self.text != ""; }
     }
     Rectangle { y: parent.height - 1px; height: 1px; background: input.has-focus ? Look.accent.with-alpha(0.6) : transparent; }
@@ -433,8 +441,12 @@ component Editable inherits Rectangle {
     in property <length> font-size: 14px;
     in property <bool> struck;
     in property <color> ink: Look.text;
+    // Wrap the text while it's edited, so all of it shows; `edit-height` says how tall that is (0 when not editing).
+    in property <bool> wrap;
+    out property <length> edit-height;
     callback saved(string);
     property <bool> editing;
+    changed editing => { if !self.editing { self.edit-height = 0; } }
     property <bool> done-editing;
     if !root.editing: TouchArea {
         mouse-cursor: MouseCursor.text;
@@ -455,7 +467,9 @@ component Editable inherits Rectangle {
         y: (parent.height - self.height) / 2;
         text: root.text;
         font-size: root.font-size;
-        init => { self.grab-focus(); self.select-all(); }
+        wrap: root.wrap;
+        init => { root.edit-height = root.wrap ? self.height : 0; self.grab-focus(); self.select-all(); }
+        changed height => { root.edit-height = root.wrap ? self.height : 0; }
         accepted(s) => { if !root.done-editing { root.done-editing = true; if s != root.text && s != "" { root.saved(s); } } root.editing = false; }
         left(s) => { if !root.done-editing { root.done-editing = true; if s != root.text && s != "" { root.saved(s); } } root.editing = false; }
         cancelled => { root.done-editing = true; root.editing = false; }
@@ -732,7 +746,8 @@ component Row inherits Rectangle {
     // The lifted copy of the task being dragged (drawn above everything, following the mouse).
     in property <bool> ghost;
     property <bool> open: Esther.open-task == root.task.id;
-    property <length> line-h: 42px;
+    // (Taller while the name is edited and wraps over more lines.)
+    property <length> line-h: max(42px, name.edit-height + 12px);
     // Dragging, as on a Mac: the task lifts and follows the mouse, the others slide aside to make room, and let go,
     // it settles into its place.
     property <bool> dragged: !root.ghost && Esther.drag-task == root.task.id;
@@ -822,8 +837,9 @@ component Row inherits Rectangle {
                     Chevron { x: 1px; y: (parent.height - self.height) / 2; open: root.open; ink: cta.has-hover || root.open ? Look.text : Look.faint; }
                 }
                 if root.compact && root.show-list: Dot { color: root.task.list-color; }
-                Editable {
+                name := Editable {
                     horizontal-stretch: 1;
+                    wrap: true;
                     text: root.task.title;
                     struck: root.task.done;
                     ink: root.task.done ? Look.faint : Look.text;

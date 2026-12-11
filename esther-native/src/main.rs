@@ -2246,6 +2246,22 @@ fn look_steps() -> Vec<Step> {
         x.note("bar_moved_by_drag", (scroll_bar(&img, x.k(), LIST_TOP).1 - x.marks.borrow()["bar"].1 as f32).round());
         let _ = img.save(x.dir.join("look-dragged.png"));
     });
+    // Back to the top, then click the first task's name: while it's edited, all of a long name shows.
+    step!(600, |x| {
+        let (w, h) = x.size("tasks");
+        send(x, WindowEvent::PointerScrolled { position: LogicalPosition::new(w / 2.0, (LIST_TOP + h) / 2.0), delta_x: 0.0, delta_y: 2000.0 });
+    });
+    step!(400, |x| {
+        let y = spots::first_row(x.g("tasks").get_compact());
+        x.note("name_row_before", spots::ROW);
+        send(x, WindowEvent::PointerPressed { position: LogicalPosition::new(120.0, y), button: PointerEventButton::Left });
+        send(x, WindowEvent::PointerReleased { position: LogicalPosition::new(120.0, y), button: PointerEventButton::Left });
+    });
+    step!(600, |x| {
+        if let Some(img) = drawn(x.w("tasks")) {
+            let _ = img.save(x.dir.join("look-editing.png"));
+        }
+    });
     s
 }
 
