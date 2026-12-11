@@ -104,6 +104,14 @@ the other are both kept; where both changed the same thing, the change made here
 but changed in the other is kept. Anything in the file this program doesn't know (a field a later Esther adds) is
 kept as it is.
 
+## Money Tracker to-dos
+The Money Tracker's to-do list shows up as a list of its own, **Money Tracker**, kept in step every minute (on a
+thread of its own, `src/mtsync.rs`): ticks, names, days, and to-dos added or deleted on either side. It goes through a
+small Google Apps Script web app (the "Esther bridge") that reads and writes the tracker's Todos sheet. It's off until
+`%APPDATA%\Esther\money-tracker.json` holds the bridge's address and key (`{"url": "https://script.google.com/macros/s/…/exec", "key": "…"}`);
+the key stays in that file and goes in the request body, never on a command line. `esther-native --mt-sync` syncs once,
+prints what happened and ends.
+
 ## Build and try
 - `cargo run` (Linux needs libxkbcommon-x11). `cargo build --release` for the small, fast build: `esther-native.exe` (on Windows it carries its version, shown in its Properties → Details; the download on the pre-release is named with it, e.g. `esther-native-0.3.0.exe`).
 - `esther-native --smoke DIR` opens the cards on `DIR/tasks.json` and tries them, on Windows with the real mouse and

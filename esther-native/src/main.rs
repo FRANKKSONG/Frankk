@@ -10,6 +10,7 @@
 mod data;
 mod glass;
 mod guides;
+mod mtsync;
 mod settings;
 mod shell;
 mod update;
@@ -2376,6 +2377,12 @@ fn main() {
         });
         std::process::exit(if matches!(s, update::State::Error(_)) { 1 } else { 0 });
     }
+    // Sync the Money Tracker to-dos once, say what happened, and end (for checking the bridge by hand).
+    if args.iter().any(|a| a == "--mt-sync") {
+        let r = mtsync::sync_once();
+        println!("{}", r.as_ref().map(|s| s.as_str()).unwrap_or_else(|e| e.as_str()));
+        std::process::exit(if r.is_ok() { 0 } else { 1 });
+    }
     let smoke = args.iter().position(|a| a == "--smoke").and_then(|i| args.get(i + 1)).map(std::path::PathBuf::from);
     if let Some(dir) = &smoke {
         std::env::set_var("ESTHER_DATA", dir.join("tasks.json"));
@@ -2459,6 +2466,10 @@ fn main() {
         update_every.start(slint::TimerMode::Repeated, StdDuration::from_secs(4 * 3600), || {
             update::check_in_background();
         });
+    }
+    // Money Tracker to-dos: in a list of their own, kept in step every minute (off until its bridge is set up).
+    if smoke.is_none() {
+        mtsync::start(log);
     }
 
     // Following the mouse, and Esther's animations, every 8 ms.
