@@ -105,8 +105,10 @@ but changed in the other is kept. Anything in the file this program doesn't know
 kept as it is.
 
 ## Money Tracker to-dos
-The Money Tracker's to-do list shows up as a list of its own, **Money Tracker**, kept in step every minute (on a
-thread of its own, `src/mtsync.rs`): ticks, names, days, and to-dos added or deleted on either side. It goes through a
+Esther's tasks and the Money Tracker's to-dos are one list, kept in step every minute (on a thread of its own,
+`src/mtsync.rs`): ticks, names, days, lists, and tasks added or deleted on either side. Esther's lists are the
+tracker's categories, matched by name: moving a task to another list moves it there too, and a category the tracker
+names that Esther doesn't have yet becomes a new list. Subtasks stay here. It goes through a
 small Google Apps Script web app (the "Esther bridge") that reads and writes the tracker's Todos sheet. It's off until
 `%APPDATA%\Esther\money-tracker.json` holds the bridge's address and key (`{"url": "https://script.google.com/macros/s/…/exec", "key": "…"}`);
 the key stays in that file and goes in the request body, never on a command line. `esther-native --mt-sync` syncs once,
